@@ -13,7 +13,9 @@ import org.springframework.lang.NonNull;
 import org.springframework.lang.Nullable;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -110,6 +112,29 @@ public class ReactiveGlobalExceptionHandler {
                 path
         );
         return new ResponseEntity<>(errorResponse, HttpStatus.FORBIDDEN);
+    }
+
+    /**
+     * A {@link ResponseStatusException} (and its subclasses, e.g. {@code NoResourceFoundException} for a missing
+     * static resource, {@code MethodNotAllowedException}, or a 403 raised by an application guard) already carries
+     * the HTTP status chosen by the framework or the application: it must not be turned into a 500 by
+     * {@link #handleGenericException}.
+     * <p>
+     * The original exception is propagated unchanged, so that the {@code WebExceptionHandler} chain (Spring Boot's
+     * default error handling or the application's own error handler) renders the response with its original
+     * status. Client errors (4xx) are logged at WARN without stack trace.
+     * </p>
+     */
+    @ExceptionHandler(ResponseStatusException.class)
+    public Mono<ResponseEntity<ErrorResponse>> handleResponseStatusException(@NonNull ResponseStatusException ex, @NonNull ServerWebExchange exchange) {
+        String path = exchange.getRequest().getPath().value();
+        if (ex.getStatusCode().is5xxServerError()) {
+            LOGGER.error("ResponseStatusException {} at {}: {}", ex.getStatusCode(), path, ex.getReason(), ex);
+        } else {
+            LOGGER.warn("{} at {}: {}", ex.getStatusCode(), path, ex.getReason());
+        }
+        // Re-signalling the original exception lets it reach the WebExceptionHandler chain untouched.
+        return Mono.error(ex);
     }
 
     @ExceptionHandler(Exception.class)
