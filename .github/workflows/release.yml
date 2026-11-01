@@ -19,10 +19,10 @@ jobs:
                 with:
                     fetch-depth: 0
 
-            -   name: Set up JDK 21 + Maven Central credentials + GPG key
+            -   name: Set up JDK 25 + Maven Central credentials + GPG key
                 uses: actions/setup-java@v4
                 with:
-                    java-version: '21'
+                    java-version: '25'
                     distribution: 'temurin'
                     cache: 'maven'
                     server-id: central

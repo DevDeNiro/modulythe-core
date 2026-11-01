@@ -43,7 +43,7 @@ The main technologies and libraries used are:
 
 ### Prerequisites
 
-- **Java**: JDK 21 or higher
+- **Java**: JDK 25 or higher
 - **Maven**: 3.9+ (or use the included Maven Wrapper)
 - **Git**
 
