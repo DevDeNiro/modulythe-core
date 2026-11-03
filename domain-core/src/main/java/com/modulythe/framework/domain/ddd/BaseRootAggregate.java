@@ -29,6 +29,20 @@ public abstract class BaseRootAggregate<T extends BaseRootAggregate<T, ID>, ID e
         this.lastModified = LocalDateTime.now();
     }
 
+    /**
+     * Restores the metadata of a persisted aggregate, without recording a modification.
+     * Builders may also use this when copying an aggregate before applying changes.
+     *
+     * @param version the aggregate version
+     * @param lastModified the timestamp to preserve
+     * @throws NullPointerException if lastModified is null
+     */
+    protected void restoreMetadata(long version, LocalDateTime lastModified) {
+        LocalDateTime restoredLastModified = Objects.requireNonNull(lastModified, "lastModified cannot be null");
+        this.version = version;
+        this.lastModified = restoredLastModified;
+    }
+
     // Maintain a list of domain events for the AR
     private final transient List<BaseDomainEvent<?>> domainEvents = new ArrayList<>();
 
@@ -43,9 +57,23 @@ public abstract class BaseRootAggregate<T extends BaseRootAggregate<T, ID>, ID e
 
     /**
      * Records that the aggregate has been modified by updating the last modified timestamp.
+     * This always updates the timestamp, including after metadata has been restored.
      */
     protected void recordModification() {
         this.lastModified = LocalDateTime.now();
+    }
+
+    /**
+     * Records a modification only when the aggregate's business state has changed.
+     * A builder must pass {@code true} for creation, {@code false} for reconstitution,
+     * and determine whether the business state changed when building a copy.
+     *
+     * @param modified whether this build represents a business modification
+     */
+    protected void recordModification(boolean modified) {
+        if (modified) {
+            recordModification();
+        }
     }
 
     /**
