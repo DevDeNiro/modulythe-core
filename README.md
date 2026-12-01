@@ -16,7 +16,8 @@ Versions `0.x` may break between releases, without deprecation period.
 - DDD building blocks: entities, value objects, immutable aggregate roots, domain events, `@DDD` annotations and
   categorized business errors. The domain module only depends on Apache Commons Lang and JSpecify.
 - Pagination and filtering models, mapped to Spring Data.
-- Spring MVC and WebFlux integration: OAuth2 resource server (JWT or opaque token) and global exception handling.
+- Spring MVC and WebFlux auto-configuration: OAuth2 resource server (JWT or opaque token) and RFC 9457 problem details
+  for business errors.
 - Shared Logback defaults with trace correlation and a structured JSON appender.
 
 ## Technology Stack
@@ -28,15 +29,16 @@ Versions `0.x` may break between releases, without deprecation period.
 
 - `modulythe-domain`: entities, value objects, aggregate roots, domain events, business errors and pagination models.
 - `modulythe-application`: authenticated user, token claims mapping and pagination factory.
-- `modulythe-infrastructure`: Spring Data pagination mapping, `LIKE` wildcard escaping, error response and Logback
-  defaults.
-- `modulythe-servlet`: Spring MVC security (OAuth2 resource server) and exception handling.
-- `modulythe-reactive`: WebFlux security (OAuth2 resource server), exception handling, R2DBC filter criteria and REST
-  client.
+- `modulythe-infrastructure`: problem details mapping, security properties, Spring Data pagination mapping, `LIKE`
+  wildcard escaping and Logback defaults.
+- `modulythe-servlet`: Spring MVC auto-configuration (OAuth2 resource server, problem details).
+- `modulythe-reactive`: WebFlux auto-configuration (OAuth2 resource server, problem details), R2DBC filter criteria and
+  REST client.
 
 ## Usage
 
-All modules share the same version:
+All modules share the same version. `modulythe-servlet` and `modulythe-reactive` are auto-configured: no component
+scan is needed, and every feature depends on the starters the application already uses.
 
 ```xml
 <dependency>

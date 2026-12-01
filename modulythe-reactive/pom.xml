@@ -5,12 +5,12 @@
     <parent>
         <groupId>com.modulythe.framework</groupId>
         <artifactId>modulythe-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.2.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>modulythe-reactive</artifactId>
     <name>Modulythe Reactive</name>
-    <description>Spring WebFlux integration: exception handling, OAuth2 resource server security, R2DBC filtering and REST client</description>
+    <description>Spring WebFlux auto-configuration: problem details for REST controllers, OAuth2 resource server security, R2DBC filtering and REST client</description>
 
     <dependencies>
         <dependency>
@@ -19,43 +19,50 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
-            <groupId>com.modulythe.framework</groupId>
-            <artifactId>modulythe-application</artifactId>
-            <version>${project.version}</version>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
         </dependency>
+
+        <!-- The application brings its own stack: every feature is conditional on these classes. -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webflux</artifactId>
+            <optional>true</optional>
         </dependency>
-        <!-- Auto-configured, instrumented WebClient.Builder (not part of the WebFlux starter since Boot 4). -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webclient</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-relational</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-security</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-resource-server</artifactId>
+            <optional>true</optional>
         </dependency>
         <dependency>
             <groupId>org.springframework.security</groupId>
             <artifactId>spring-security-oauth2-jose</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>io.micrometer</groupId>
-            <artifactId>micrometer-tracing</artifactId>
             <optional>true</optional>
         </dependency>
+
         <dependency>
             <groupId>io.projectreactor</groupId>
             <artifactId>reactor-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-test</artifactId>
             <scope>test</scope>
         </dependency>
     </dependencies>

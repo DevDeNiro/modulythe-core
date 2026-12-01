@@ -5,22 +5,35 @@
     <parent>
         <groupId>com.modulythe.framework</groupId>
         <artifactId>modulythe-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.2.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>modulythe-infrastructure</artifactId>
     <name>Modulythe Infrastructure</name>
-    <description>Infrastructure helpers shared by the servlet and reactive stacks</description>
+    <description>Infrastructure pieces shared by the servlet and reactive stacks</description>
 
     <dependencies>
         <dependency>
             <groupId>com.modulythe.framework</groupId>
-            <artifactId>modulythe-domain</artifactId>
+            <artifactId>modulythe-application</artifactId>
             <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-web</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.data</groupId>
             <artifactId>spring-data-commons</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-core</artifactId>
+            <optional>true</optional>
         </dependency>
     </dependencies>
 </project>

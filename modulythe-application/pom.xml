@@ -5,7 +5,7 @@
     <parent>
         <groupId>com.modulythe.framework</groupId>
         <artifactId>modulythe-parent</artifactId>
-        <version>0.1.0-SNAPSHOT</version>
+        <version>0.2.0-SNAPSHOT</version>
     </parent>
 
     <artifactId>modulythe-application</artifactId>
@@ -17,10 +17,6 @@
             <groupId>com.modulythe.framework</groupId>
             <artifactId>modulythe-domain</artifactId>
             <version>${project.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot</artifactId>
         </dependency>
     </dependencies>
 </project>

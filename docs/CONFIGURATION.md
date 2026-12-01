@@ -1,33 +1,49 @@
 # Configuration Reference
 
-Ce document décrit les propriétés de configuration de Modulythe.
+Ce document décrit l'intégration de Modulythe dans une application Spring Boot et ses propriétés.
 
 ## Table des matières
 
+- [Intégration](#intégration)
 - [Sécurité - Resource Server](#sécurité---resource-server)
 - [Gestion des erreurs](#gestion-des-erreurs)
 - [Logs](#logs)
 
 ---
 
+## Intégration
+
+`modulythe-servlet` et `modulythe-reactive` s'activent par auto-configuration : aucun `scanBasePackages` n'est
+nécessaire. Ils n'imposent aucun starter ; chaque fonctionnalité s'active selon ce que l'application embarque :
+
+| Fonctionnalité                       | Dépendances de l'application                                                                  |
+|--------------------------------------|-----------------------------------------------------------------------------------------------|
+| Erreurs des `@RestController`        | `spring-boot-starter-webmvc` ou `spring-boot-starter-webflux`                                 |
+| Resource server (JWT ou opaque)      | `spring-boot-starter-security` et `spring-boot-starter-security-oauth2-resource-server`       |
+| `ReactiveTechnicalRestClient`        | un `WebClient.Builder`, fourni par `spring-boot-starter-webclient`                            |
+
+Chaque bean du framework se retire dès que l'application déclare le sien : `SecurityFilterChain` ou
+`SecurityWebFilterChain`, `ResponseEntityExceptionHandler`, `UserMapper`, `ReactiveTechnicalRestClient`.
+
+---
+
 ## Sécurité - Resource Server
 
-Configuration de l'authentification entrante de votre API (Resource Server).
+Sans `SecurityFilterChain` (ou `SecurityWebFilterChain`) déclarée par l'application, Modulythe sécurise toutes les
+requêtes par bearer token. La sécurité des méthodes (`@PreAuthorize`) est toujours activée.
 
 | Propriété                              | Type     | Défaut | Description                                                    |
 |----------------------------------------|----------|--------|----------------------------------------------------------------|
-| `modulythe.security.mode`              | `String` | `jwt`  | Mode d'authentification : `jwt` ou `opaque`                    |
+| `modulythe.security.mode`              | `String` | `jwt`  | Validation des tokens : `jwt` ou `opaque`                      |
 | `modulythe.security.introspection-uri` | `String` | -      | URI d'introspection du token (requis si mode = `opaque`)       |
 | `modulythe.security.client-id`         | `String` | -      | Client ID pour l'introspection (requis si mode = `opaque`)     |
 | `modulythe.security.client-secret`     | `String` | -      | Client Secret pour l'introspection (requis si mode = `opaque`) |
 
+Une configuration `opaque` incomplète fait échouer le démarrage avec un message explicite.
+
 ### Exemple - Mode JWT (défaut)
 
 ```yaml
-modulythe:
-    security:
-        mode: jwt
-
 spring:
     security:
         oauth2:
@@ -53,25 +69,29 @@ Les secrets doivent venir de variables d'environnement, jamais d'un fichier vers
 
 ## Gestion des erreurs
 
-| Propriété                            | Type      | Défaut  | Description                                        |
-|--------------------------------------|-----------|---------|----------------------------------------------------|
-| `modulythe.exception.expose-details` | `boolean` | `false` | Expose les messages d'erreur détaillés aux clients |
+Les erreurs des `@RestController` sont rendues en *problem details* (RFC 9457, `application/problem+json`) :
 
-- **`false` (production)** : les messages d'erreur sont remplacés par un message générique avec un ID de référence.
-  L'erreur complète est loggée côté serveur.
-- **`true` (développement)** : les messages d'erreur bruts sont renvoyés au client.
-
-### Format de réponse d'erreur
+- les erreurs Spring (paramètre manquant, JSON invalide, ressource introuvable...) gardent leur statut ;
+- une `BusinessException` prend le statut de sa catégorie : `BUSINESS_RULE` → 422, `VALIDATION` → 400,
+  `NOT_FOUND` → 404, `CONFLICT` → 409, `FORBIDDEN` → 403 ;
+- les autres exceptions, dont celles de Spring Security, sont laissées à Spring Boot et Spring Security (401, 403,
+  500 sans détail technique).
 
 ```json
 {
-  "timestamp": "2024-01-25T10:30:00",
-  "status": 500,
-  "error": "Unexpected Error",
-  "message": "An unexpected error occurred. Please contact support with reference ID: A1B2C3D4",
-  "path": "/api/users"
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Order already shipped",
+  "instance": "/api/orders/42",
+  "errors": [
+    { "code": "ORDER_SHIPPED", "message": "Order already shipped", "additionalInfo": {} }
+  ]
 }
 ```
+
+Les contrôleurs de vues ne sont pas concernés. Pour rendre une page ou un fragment HTML, une application peut réutiliser
+`ProblemDetails.statusOf(category)` et `ProblemDetails.of(exception)`.
 
 ---
 
@@ -80,8 +100,8 @@ Les secrets doivent venir de variables d'environnement, jamais d'un fichier vers
 Le fichier `modulythe/logging/logback-defaults.xml` (module `modulythe-infrastructure`) fournit deux appenders, à
 inclure depuis le `logback-spring.xml` de l'application (voir l'en-tête du fichier).
 
-| Propriété                    | Type     | Défaut                  | Description                                                 |
-|------------------------------|----------|-------------------------|-------------------------------------------------------------|
+| Propriété                    | Type     | Défaut                  | Description                                                          |
+|------------------------------|----------|-------------------------|----------------------------------------------------------------------|
 | `modulythe.logging.appender` | `String` | `MODULYTHE_STDOUT_TEXT` | Appender racine : `MODULYTHE_STDOUT_TEXT` ou `MODULYTHE_STDOUT_JSON` |
 
 L'appender JSON nécessite la dépendance `net.logstash.logback:logstash-logback-encoder` dans l'application.

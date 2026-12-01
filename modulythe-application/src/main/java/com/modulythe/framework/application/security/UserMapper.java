@@ -1,7 +1,5 @@
 package com.modulythe.framework.application.security;
 
-import org.springframework.stereotype.Component;
-
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +11,6 @@ import java.util.Objects;
  * Handles extraction of claims like sub, given_name, family_name, email, and roles.
  * </p>
  */
-@Component
 public class UserMapper {
 
     private static final String CLAIM_SUB = "sub";
