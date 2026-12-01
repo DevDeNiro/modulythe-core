@@ -1,4 +1,4 @@
-package com.modulythe.framework.infrastructure.common.security;
+package com.modulythe.framework.infrastructure.persistence;
 
 /**
  * Utility class for sanitizing SQL-related input to prevent injection attacks

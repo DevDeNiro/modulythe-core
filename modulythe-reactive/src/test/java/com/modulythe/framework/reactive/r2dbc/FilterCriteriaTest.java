@@ -1,4 +1,4 @@
-package com.modulythe.framework.reactive.pagination;
+package com.modulythe.framework.reactive.r2dbc;
 
 import com.modulythe.framework.domain.common.pagination.Filter;
 import org.junit.jupiter.api.Test;

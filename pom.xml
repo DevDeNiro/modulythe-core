@@ -11,7 +11,7 @@
 
     <groupId>com.modulythe.framework</groupId>
     <artifactId>modulythe-parent</artifactId>
-    <version>0.3.0-SNAPSHOT</version>
+    <version>1.0.0-RC1-SNAPSHOT</version>
     <packaging>pom</packaging>
 
     <name>Modulythe</name>
@@ -48,10 +48,14 @@
 
     <properties>
         <java.version>25</java.version>
-        <!-- Minimum line coverage enforced by JaCoCo. Modules raise it once their tests are in place. -->
-        <jacoco.line.minimum>0.00</jacoco.line.minimum>
+        <!-- Every compiler warning (javac lint, Error Prone, NullAway) fails the build. -->
+        <maven.compiler.failOnWarning>true</maven.compiler.failOnWarning>
+        <!-- Minimum line coverage of every module, enforced by JaCoCo. -->
+        <jacoco.line.minimum>0.90</jacoco.line.minimum>
         <!-- Versions not managed by the Spring Boot BOM. Everything else comes from it. -->
         <jacoco-maven-plugin.version>0.8.14</jacoco-maven-plugin.version>
+        <error-prone.version>2.53.0</error-prone.version>
+        <nullaway.version>0.14.4</nullaway.version>
         <maven-gpg-plugin.version>3.2.7</maven-gpg-plugin.version>
         <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
     </properties>
@@ -70,6 +74,9 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
+                    <compilerArgs>
+                        <arg>-Xlint:all,-processing</arg>
+                    </compilerArgs>
                     <annotationProcessorPaths>
                         <path>
                             <groupId>org.springframework.boot</groupId>
@@ -153,6 +160,44 @@
     </build>
 
     <profiles>
+        <profile>
+            <!-- Error Prone and NullAway check the production code of the @NullMarked packages, with the compiler
+                 exports of .mvn/jvm.config; their warnings fail the build like any other. Inactive in IntelliJ IDEA
+                 imports, whose own build does not have these exports. -->
+            <id>nullaway</id>
+            <activation>
+                <property>
+                    <name>!idea.version</name>
+                </property>
+            </activation>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-compiler-plugin</artifactId>
+                        <configuration>
+                            <compilerArgs combine.children="append">
+                                <arg>-XDcompilePolicy=simple</arg>
+                                <arg>--should-stop=ifError=FLOW</arg>
+                                <arg>-Xplugin:ErrorProne -XepExcludedPaths:.*/src/test/java/.* -Xep:MissingSummary:OFF -Xep:NullAway:WARN -XepOpt:NullAway:OnlyNullMarked=true -XepOpt:NullAway:JSpecifyMode=true</arg>
+                            </compilerArgs>
+                            <annotationProcessorPaths combine.children="append">
+                                <path>
+                                    <groupId>com.google.errorprone</groupId>
+                                    <artifactId>error_prone_core</artifactId>
+                                    <version>${error-prone.version}</version>
+                                </path>
+                                <path>
+                                    <groupId>com.uber.nullaway</groupId>
+                                    <artifactId>nullaway</artifactId>
+                                    <version>${nullaway.version}</version>
+                                </path>
+                            </annotationProcessorPaths>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
         <profile>
             <id>release</id>
             <build>

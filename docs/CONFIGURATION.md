@@ -1,77 +1,112 @@
-# Configuration Reference
+# Modulythe Reference
 
-Ce document décrit l'intégration de Modulythe dans une application Spring Boot et ses propriétés.
+How to integrate Modulythe into a Spring Boot 4 application, and what it configures.
 
-## Table des matières
+## Contents
 
-- [Intégration](#intégration)
-- [Sécurité - Resource Server](#sécurité---resource-server)
-- [Gestion des erreurs](#gestion-des-erreurs)
-- [Requêtes paginées et filtrées](#requêtes-paginées-et-filtrées)
-- [Client REST](#client-rest)
-- [Logs](#logs)
-
----
-
-## Intégration
-
-`modulythe-servlet` et `modulythe-reactive` s'activent par auto-configuration : aucun `scanBasePackages` n'est
-nécessaire. Ils n'imposent aucun starter ; chaque fonctionnalité s'active selon ce que l'application embarque :
-
-| Fonctionnalité                       | Dépendances de l'application                                                                  |
-|--------------------------------------|-----------------------------------------------------------------------------------------------|
-| Erreurs des `@RestController`        | `spring-boot-starter-webmvc` ou `spring-boot-starter-webflux`                                 |
-| Resource server (JWT ou opaque)      | `spring-boot-starter-security` et `spring-boot-starter-security-oauth2-resource-server`       |
-| `ReactiveTechnicalRestClient`        | un `WebClient.Builder`, fourni par `spring-boot-starter-webclient`                            |
-
-Chaque bean du framework se retire dès que l'application déclare le sien : `SecurityFilterChain` ou
-`SecurityWebFilterChain`, `ResponseEntityExceptionHandler`, `UserMapper`, `ReactiveTechnicalRestClient`.
+- [Getting started](#getting-started)
+- [Security: resource server](#security-resource-server)
+- [Error handling](#error-handling)
+- [Paginated and filtered queries](#paginated-and-filtered-queries)
+- [R2DBC](#r2dbc)
+- [Outbound calls](#outbound-calls)
+- [Logging](#logging)
 
 ---
 
-## Sécurité - Resource Server
+## Getting started
 
-Sans `SecurityFilterChain` (ou `SecurityWebFilterChain`) déclarée par l'application, Modulythe sécurise toutes les
-requêtes hors chemins publics par bearer token, sans session ni CSRF. Les refus sont des *problem details* sans détail
-technique : 401 avec l'en-tête `WWW-Authenticate: Bearer`, 403 sinon. La sécurité des méthodes (`@PreAuthorize`) est
-toujours activée.
+Every module shares the same version. Depend on the module matching each layer of the application:
 
-| Propriété                              | Type           | Défaut                          | Description                                                    |
-|----------------------------------------|----------------|---------------------------------|----------------------------------------------------------------|
-| `modulythe.security.mode`              | `String`       | `jwt`                           | Validation des tokens : `jwt` ou `opaque`                      |
-| `modulythe.security.introspection-uri` | `String`       | -                               | URI d'introspection du token (requis si mode = `opaque`)       |
-| `modulythe.security.client-id`         | `String`       | -                               | Client ID pour l'introspection (requis si mode = `opaque`)     |
-| `modulythe.security.client-secret`     | `String`       | -                               | Client Secret pour l'introspection (requis si mode = `opaque`) |
-| `modulythe.security.public-paths`      | `List<String>` | `/actuator/health/**`, `/error` | Chemins accessibles sans token                                 |
-| `modulythe.security.role-claims`       | `List<String>` | `roles`, `realm_access.roles`   | Claims portant les rôles ; un point descend dans un objet      |
+| Module                    | For                     | Provides                                                                     |
+|---------------------------|-------------------------|------------------------------------------------------------------------------|
+| `modulythe-domain`        | the domain              | DDD building blocks, business errors and pagination models                   |
+| `modulythe-application`   | the application layer   | query schemas, authenticated user and token claims mapping                   |
+| `modulythe-servlet`       | a Spring MVC adapter    | resource server and problem details, auto-configured                         |
+| `modulythe-reactive`      | a WebFlux adapter       | resource server and problem details, auto-configured; R2DBC and REST helpers |
 
-Une configuration `opaque` incomplète fait échouer le démarrage avec un message explicite. Renseigner `public-paths`
-remplace la valeur par défaut : y reprendre les sondes de santé si besoin.
+`modulythe-domain` only depends on Apache Commons Lang and JSpecify. `modulythe-servlet` and `modulythe-reactive` bring
+`modulythe-infrastructure`, `modulythe-application` and `modulythe-domain`.
 
-### Utilisateur et autorisations
+```xml
+<dependency>
+    <groupId>com.modulythe.framework</groupId>
+    <artifactId>modulythe-reactive</artifactId>
+    <version>${modulythe.version}</version>
+</dependency>
+```
 
-Le principal est un `AuthenticatedUser` (sujet du token dans `uuid`, prénom, nom, email et rôles) ; le nom de
-l'authentification (`Principal#getName()`) est le sujet du token. Un token sans `sub` est refusé (401).
+```kotlin
+implementation("com.modulythe.framework:modulythe-reactive:$modulytheVersion")
+```
+
+The servlet and reactive modules are auto-configured: no component scan is needed. They impose no starter; each feature
+turns on with the dependencies of the application:
+
+| Feature                            | Application dependencies                                       |
+|------------------------------------|----------------------------------------------------------------|
+| Problem details for controllers    | `spring-boot-starter-webmvc` or `spring-boot-starter-webflux`  |
+| Resource server (JWT or opaque)    | `spring-boot-starter-security-oauth2-resource-server`          |
+| `ReactiveTechnicalRestClient`      | a `WebClient.Builder`, provided by `spring-boot-starter-webclient` |
+
+With these dependencies, the minimal configuration of a JWT resource server is the issuer of the tokens:
+
+```yaml
+spring:
+    security:
+        oauth2:
+            resourceserver:
+                jwt:
+                    issuer-uri: https://auth.example.com/realms/my-realm
+```
+
+Each framework bean backs off when the application declares its own: `SecurityFilterChain` or `SecurityWebFilterChain`,
+`ResponseEntityExceptionHandler`, `UserMapper`, `ReactiveTechnicalRestClient`.
+
+---
+
+## Security: resource server
+
+Unless the application declares a `SecurityFilterChain` (or a `SecurityWebFilterChain`), Modulythe secures every request
+but the public paths with bearer tokens, without session nor CSRF. Rejections are problem details without technical
+details: 401 with a `WWW-Authenticate: Bearer` header, or 403. Method security (`@PreAuthorize`) is always enabled.
+
+| Property                               | Type           | Default                         | Description                                                   |
+|----------------------------------------|----------------|---------------------------------|---------------------------------------------------------------|
+| `modulythe.security.mode`              | `String`       | `jwt`                           | How tokens are validated: `jwt` or `opaque`                   |
+| `modulythe.security.introspection-uri` | `String`       | -                               | Token introspection endpoint, required in `opaque` mode       |
+| `modulythe.security.client-id`         | `String`       | -                               | Client id used for introspection, required in `opaque` mode   |
+| `modulythe.security.client-secret`     | `String`       | -                               | Client secret used for introspection, required in `opaque` mode |
+| `modulythe.security.public-paths`      | `List<String>` | `/actuator/health/**`, `/error` | Path patterns reachable without token                         |
+| `modulythe.security.role-claims`       | `List<String>` | `roles`, `realm_access.roles`   | Claims holding the roles; a dot walks into a nested object    |
+
+An incomplete `opaque` configuration fails the startup with an explicit message. Setting `public-paths` replaces the
+default value: keep the health probes in it when needed.
+
+### User and authorities
+
+The principal is an `AuthenticatedUser`: the token subject (`uuid`), first name, last name, email and roles. The name of
+the authentication, `Principal#getName()`, is the token subject. A token without `sub` is rejected (401).
 
 ```java
 @GetMapping("/me")
 Profile me(@AuthenticationPrincipal AuthenticatedUser user) { ... }
 ```
 
-Les autorités sont les rôles préfixés par `ROLE_` et les scopes du token (`scope` ou `scp`) préfixés par `SCOPE_` :
+The authorities are the roles prefixed with `ROLE_` and the token scopes (`scope` or `scp`) prefixed with `SCOPE_`:
 
 ```java
 @PreAuthorize("hasRole('ADMIN') or hasAuthority('SCOPE_orders:write')")
 ```
 
-Pour un autre mapping des claims, déclarer son propre bean `UserMapper`.
+To map the claims differently, declare a `UserMapper` bean.
 
-### Audience et CORS
+### Audience and CORS
 
-L'audience des JWT se valide avec la propriété Spring Boot `spring.security.oauth2.resourceserver.jwt.audiences`.
+The audience of JWTs is validated with the Spring Boot property `spring.security.oauth2.resourceserver.jwt.audiences`.
 
-Pour le CORS, déclarer un bean `UrlBasedCorsConfigurationSource` nommé `corsConfigurationSource` : Spring Security
-l'applique à la chaîne par défaut. En WebFlux, utiliser `org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource`.
+For CORS, declare a `UrlBasedCorsConfigurationSource` bean named `corsConfigurationSource`: Spring Security applies it to
+the default chain. With WebFlux, use `org.springframework.web.cors.reactive.UrlBasedCorsConfigurationSource`.
 
 ```java
 @Bean
@@ -86,7 +121,7 @@ UrlBasedCorsConfigurationSource corsConfigurationSource() {
 }
 ```
 
-### Exemple - Mode JWT (défaut)
+### Example: JWT (default)
 
 ```yaml
 spring:
@@ -102,7 +137,7 @@ modulythe:
         role-claims: realm_access.roles, resource_access.my-api.roles
 ```
 
-### Exemple - Mode Opaque Token
+### Example: opaque token
 
 ```yaml
 modulythe:
@@ -113,19 +148,19 @@ modulythe:
         client-secret: ${INTROSPECTION_SECRET}
 ```
 
-Les secrets doivent venir de variables d'environnement, jamais d'un fichier versionné.
+Secrets come from environment variables, never from a versioned file.
 
 ---
 
-## Gestion des erreurs
+## Error handling
 
-Les erreurs des `@RestController` sont rendues en *problem details* (RFC 9457, `application/problem+json`) :
+The errors of `@RestController`s are rendered as problem details (RFC 9457, `application/problem+json`):
 
-- les erreurs Spring (paramètre manquant, JSON invalide, ressource introuvable...) gardent leur statut ;
-- une `BusinessException` prend le statut de sa catégorie : `BUSINESS_RULE` → 422, `VALIDATION` → 400,
-  `NOT_FOUND` → 404, `CONFLICT` → 409, `FORBIDDEN` → 403 ;
-- les autres exceptions, dont celles de Spring Security, sont laissées à Spring Boot et Spring Security (401, 403,
-  500 sans détail technique).
+- Spring errors (missing parameter, unreadable body, unknown resource...) keep their status;
+- a `BusinessException` gets the status of its category: `BUSINESS_RULE` → 422, `VALIDATION` → 400, `NOT_FOUND` → 404,
+  `CONFLICT` → 409, `FORBIDDEN` → 403;
+- other exceptions, including Spring Security ones, are left to Spring Boot and Spring Security (401, 403, or 500
+  without technical details).
 
 ```json
 {
@@ -140,17 +175,16 @@ Les erreurs des `@RestController` sont rendues en *problem details* (RFC 9457, `
 }
 ```
 
-Les contrôleurs de vues ne sont pas concernés. Pour rendre une page ou un fragment HTML, une application peut réutiliser
-`ProblemDetails.statusOf(category)` et `ProblemDetails.of(exception)`.
+View controllers are not concerned. To render a page or an HTML fragment, reuse `ProblemDetails.statusOf(category)` and
+`ProblemDetails.of(exception)`.
 
 ---
 
-## Requêtes paginées et filtrées
+## Paginated and filtered queries
 
-Un `QuerySchema` (module `modulythe-application`) déclare ce qu'un client peut demander sur une ressource : champs
-filtrables avec leur type et leurs opérateurs, recherches textuelles, propriétés triables et taille de page maximale
-(100 par défaut). Tout le reste est refusé, si bien qu'une requête ne peut ni filtrer ni trier sur une propriété non
-exposée.
+A `QuerySchema` (module `modulythe-application`) declares what a client may request on a resource: the filterable fields
+with their type and operators, the text searches, the sortable properties and the maximum page size (100 by default).
+Everything else is rejected, so a request can neither filter nor sort on a property that is not exposed.
 
 ```java
 private static final QuerySchema ORDERS = QuerySchema.builder()
@@ -167,17 +201,22 @@ List<Filter> filters = List.of(
         ORDERS.filter("q", FilterOperator.CONTAINS, searchText));
 ```
 
-- Les pages sont numérotées à partir de 1.
-- `CONTAINS` est un `LIKE` insensible à la casse dont les jokers saisis (`%`, `_`) sont échappés ; une recherche
-  (`search`) correspond si l'une de ses propriétés correspond.
-- `GREATER_THAN` et `LESS_THAN` sont stricts, `BETWEEN` inclut ses bornes.
-- Une requête invalide lève une `BusinessException` de catégorie `VALIDATION` (400) : `PAGE_SIZE_TOO_LARGE`,
-  `SORT_NOT_ALLOWED`, `FILTER_NOT_ALLOWED`, `FILTER_VALUE_INVALID` (valeur non conforme au type) ou `FILTER_INVALID`
-  (nombre de valeurs, bornes inversées).
+- Pages are numbered from 1.
+- `CONTAINS` is a case-insensitive `LIKE` whose typed wildcards (`%`, `_`) are escaped; a search matches when any of its
+  properties matches.
+- `GREATER_THAN` and `LESS_THAN` are strict, `BETWEEN` includes its bounds.
+- An invalid request throws a `BusinessException` of category `VALIDATION` (400): `PAGE_SIZE_TOO_LARGE`,
+  `SORT_NOT_ALLOWED`, `FILTER_NOT_ALLOWED`, `FILTER_VALUE_INVALID` (value not matching the type) or `FILTER_INVALID`
+  (number of values, reversed bounds).
 
-Côté persistance, `PageableMapper.toSpringPageable(pageable)` produit le `Pageable` de Spring Data. En R2DBC,
-`FilterCriteria.of(filters)` produit les `Criteria` (filtres combinés par ET) et `ReactivePageBuilder.buildPage(...)`
-assemble la page :
+`PageableMapper.toSpringPageable(pageable)` gives the matching Spring Data `Pageable`.
+
+---
+
+## R2DBC
+
+`FilterCriteria.of(filters)` translates the filters into Spring Data Relational `Criteria`, combined with AND, and
+`ReactivePageBuilder.buildPage(...)` assembles the page:
 
 ```java
 Query query = Query.query(FilterCriteria.of(filters));
@@ -187,31 +226,101 @@ return ReactivePageBuilder.buildPage(
         pageable);
 ```
 
+`AbstractR2dbcConverter` maps a closed set of values, typically an enum, to column values and back. Register the
+converters in the `R2dbcCustomConversions` of the application:
+
+```java
+class OrderStatusConverter extends AbstractR2dbcConverter<OrderStatus, String> {
+    OrderStatusConverter() {
+        super(OrderStatus::code, OrderStatus.values());
+    }
+}
+
+@Bean
+R2dbcCustomConversions r2dbcCustomConversions(List<AbstractR2dbcConverter<?, ?>> converters) {
+    List<Object> genericConverters = new ArrayList<>();
+    converters.forEach(converter -> {
+        genericConverters.add(converter.getWritingGenericConverter());
+        genericConverters.add(converter.getReadingGenericConverter());
+    });
+    return R2dbcCustomConversions.of(PostgresDialect.INSTANCE, genericConverters);
+}
+```
+
+The converters also apply to the filter values, e.g. `status IN (...)`.
+
 ---
 
-## Client REST
+## Outbound calls
 
-`ReactiveTechnicalRestClient` appelle des API REST avec le `WebClient.Builder` de l'application :
-`getData`, `postData`, `putData`, `deleteData`, ou `exchange` pour toute méthode et un type de réponse générique
-(`ParameterizedTypeReference`). Le token est optionnel : sans token, aucun en-tête `Authorization` n'est envoyé. Une
-réponse en erreur est journalisée en WARN (statut, méthode, URL sans query string) puis propagée en
-`WebClientResponseException`.
+### Relaying a token
 
-Pour les appels de service à service, préférer un `WebClient` configuré avec le support OAuth2 Client de Spring
-Security.
+`ReactiveTechnicalRestClient` calls REST APIs with the `WebClient.Builder` of the application: `getData`, `postData`,
+`putData`, `deleteData`, or `exchange` for any method and a generic response type (`ParameterizedTypeReference`). The
+token is optional: without token, no `Authorization` header is sent. An error response is logged at WARN level (status,
+method and URL without query string), then propagated as a `WebClientResponseException`.
+
+### Service to service
+
+Service-to-service calls rely on Spring Security OAuth2 Client (`spring-boot-starter-security-oauth2-client`): it fetches,
+caches and renews the access token. With the `client_credentials` grant and a `private_key_jwt` client authentication:
+
+```yaml
+spring:
+    security:
+        oauth2:
+            client:
+                registration:
+                    billing:
+                        provider: keycloak
+                        client-id: my-service
+                        authorization-grant-type: client_credentials
+                        client-authentication-method: private_key_jwt
+                provider:
+                    keycloak:
+                        issuer-uri: https://auth.example.com/realms/my-realm
+```
+
+```java
+@Bean
+ReactiveOAuth2AuthorizedClientManager authorizedClientManager(ReactiveClientRegistrationRepository registrations,
+        ReactiveOAuth2AuthorizedClientService authorizedClients, JWK signingKey) {
+    WebClientReactiveClientCredentialsTokenResponseClient tokenClient =
+            new WebClientReactiveClientCredentialsTokenResponseClient();
+    tokenClient.addParametersConverter(new NimbusJwtClientAuthenticationParametersConverter<>(registration -> signingKey));
+    AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager manager =
+            new AuthorizedClientServiceReactiveOAuth2AuthorizedClientManager(registrations, authorizedClients);
+    manager.setAuthorizedClientProvider(ReactiveOAuth2AuthorizedClientProviderBuilder.builder()
+            .clientCredentials(clientCredentials -> clientCredentials.accessTokenResponseClient(tokenClient))
+            .build());
+    return manager;
+}
+
+@Bean
+WebClient billingClient(WebClient.Builder builder, ReactiveOAuth2AuthorizedClientManager authorizedClientManager) {
+    ServerOAuth2AuthorizedClientExchangeFilterFunction oauth2 =
+            new ServerOAuth2AuthorizedClientExchangeFilterFunction(authorizedClientManager);
+    oauth2.setDefaultClientRegistrationId("billing");
+    return builder.filter(oauth2).build();
+}
+```
+
+`signingKey` is the private key of the service, as a Nimbus `JWK` whose public part is registered at the authorization
+server. With Spring MVC, the equivalents are `OAuth2AuthorizedClientManager` and `OAuth2ClientHttpRequestInterceptor` for
+`RestClient`.
 
 ---
 
-## Logs
+## Logging
 
-Le fichier `modulythe/logging/logback-defaults.xml` (module `modulythe-infrastructure`) fournit deux appenders, à
-inclure depuis le `logback-spring.xml` de l'application (voir l'en-tête du fichier).
+The `modulythe/logging/logback-defaults.xml` file (module `modulythe-infrastructure`) provides two appenders, to include
+from the `logback-spring.xml` of the application (see the header of the file).
 
-| Propriété                    | Type     | Défaut                  | Description                                                          |
-|------------------------------|----------|-------------------------|----------------------------------------------------------------------|
-| `modulythe.logging.appender` | `String` | `MODULYTHE_STDOUT_TEXT` | Appender racine : `MODULYTHE_STDOUT_TEXT` ou `MODULYTHE_STDOUT_JSON` |
+| Property                     | Type     | Default                 | Description                                                      |
+|------------------------------|----------|-------------------------|------------------------------------------------------------------|
+| `modulythe.logging.appender` | `String` | `MODULYTHE_STDOUT_TEXT` | Root appender: `MODULYTHE_STDOUT_TEXT` or `MODULYTHE_STDOUT_JSON` |
 
-L'appender JSON nécessite la dépendance `net.logstash.logback:logstash-logback-encoder` dans l'application.
+The JSON appender needs the `net.logstash.logback:logstash-logback-encoder` dependency in the application.
 
 ```yaml
 modulythe:

@@ -17,6 +17,8 @@ public class BusinessException extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private final ErrorCategory category;
+
+    @SuppressWarnings("serial") // List.copyOf returns a serializable list
     private final List<BusinessError> businessErrors;
 
     /**

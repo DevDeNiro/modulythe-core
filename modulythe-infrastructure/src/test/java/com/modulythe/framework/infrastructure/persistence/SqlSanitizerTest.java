@@ -1,4 +1,4 @@
-package com.modulythe.framework.infrastructure.common.security;
+package com.modulythe.framework.infrastructure.persistence;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

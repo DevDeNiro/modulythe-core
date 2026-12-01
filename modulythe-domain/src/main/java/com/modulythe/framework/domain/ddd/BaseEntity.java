@@ -25,6 +25,7 @@ public abstract class BaseEntity<ID> {
     }
 
     @Override
+    @SuppressWarnings("EqualsGetClass") // entities of different concrete classes are never equal
     public final boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;

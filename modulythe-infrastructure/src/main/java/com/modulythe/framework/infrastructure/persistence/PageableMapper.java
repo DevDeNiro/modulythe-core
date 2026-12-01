@@ -1,4 +1,4 @@
-package com.modulythe.framework.infrastructure.common.pagination;
+package com.modulythe.framework.infrastructure.persistence;
 
 import com.modulythe.framework.domain.common.pagination.PageableModel;
 import com.modulythe.framework.domain.common.pagination.SortModel;

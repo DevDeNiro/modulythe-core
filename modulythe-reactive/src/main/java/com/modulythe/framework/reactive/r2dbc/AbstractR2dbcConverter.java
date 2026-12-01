@@ -1,168 +1,115 @@
 package com.modulythe.framework.reactive.r2dbc;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.jspecify.annotations.Nullable;
 import org.springframework.core.GenericTypeResolver;
 import org.springframework.core.convert.TypeDescriptor;
-import org.springframework.core.convert.converter.Converter;
 import org.springframework.core.convert.converter.GenericConverter;
 import org.springframework.data.convert.ReadingConverter;
 import org.springframework.data.convert.WritingConverter;
-import org.jspecify.annotations.Nullable;
 
-import java.util.*;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 /**
- * AttributeConverter Stub for Spring Data R2DBC.
- * <p>
- * This class provides a mechanism to define a pair of converters (Reading and Writing)
- * </p>
+ * Maps a closed set of attribute values, typically an enum, to column values and back, for Spring Data R2DBC.
  *
- * @param <A> The entity attribute type
- * @param <C> The database column type
+ * <pre>{@code
+ * class StatusConverter extends AbstractR2dbcConverter<Status, String> {
+ *     StatusConverter() {
+ *         super(Status::code, Status.values());
+ *     }
+ * }
+ *
+ * R2dbcCustomConversions.of(PostgresDialect.INSTANCE,
+ *         List.of(converter.getWritingGenericConverter(), converter.getReadingGenericConverter()));
+ * }</pre>
+ *
+ * @param <A> the attribute type
+ * @param <C> the column type
  */
 public abstract class AbstractR2dbcConverter<A, C> {
 
-    private static final Logger LOGGER = LoggerFactory.getLogger(AbstractR2dbcConverter.class);
-
     private final Function<? super A, ? extends C> toColumn;
-    private final Map<C, A> values;
-    private final Class<A> entityType;
-    private final Class<C> columnType;
-
-    @SafeVarargs
-    @SuppressWarnings("unchecked")
-    protected AbstractR2dbcConverter(final Function<? super A, ? extends C> toColumn, final A... values) {
-        this.toColumn = Objects.requireNonNull(toColumn);
-        this.values = Arrays.stream(values)
-                .collect(Collectors.toUnmodifiableMap(toColumn, Function.identity()));
-
-        Class<?>[] typeArguments = GenericTypeResolver.resolveTypeArguments(getClass(), AbstractR2dbcConverter.class);
-        if (typeArguments != null && typeArguments.length == 2) {
-            this.entityType = (Class<A>) typeArguments[0];
-            this.columnType = (Class<C>) typeArguments[1];
-        } else {
-            LOGGER.warn("FAILED to resolve type for {} : ", getClass().getSimpleName());
-            throw new IllegalStateException("Could not resolve generic type arguments for " + getClass().getName());
-        }
-    }
+    private final Map<C, A> attributes;
+    private final Class<?> attributeType;
+    private final Class<?> columnType;
 
     /**
-     * Returns the converter responsible for writing to the database (Entity -> Column).
-     * <p>
-     * This converter is intended for direct usage.
-     * </p>
-     *
-     * @return a Converter instance
+     * @param toColumn the column value of an attribute value
+     * @param values   every attribute value, each with its own column value
+     * @throws IllegalStateException if two values share a column value or the subclass does not bind the type
+     *                               parameters
      */
-    public Converter<A, C> getWritingConverter() {
-        return new R2dbcWritingConverter();
+    @SafeVarargs
+    protected AbstractR2dbcConverter(Function<? super A, ? extends C> toColumn, A... values) {
+        this.toColumn = toColumn;
+        Map<C, A> attributesByColumn = new HashMap<>();
+        for (A value : values) {
+            C column = toColumn.apply(value);
+            if (Objects.nonNull(attributesByColumn.put(column, value))) {
+                throw new IllegalStateException("Several values have the column value " + column);
+            }
+        }
+        this.attributes = Map.copyOf(attributesByColumn);
+        Class<?>[] types = GenericTypeResolver.resolveTypeArguments(getClass(), AbstractR2dbcConverter.class);
+        if (Objects.isNull(types)) {
+            throw new IllegalStateException(
+                    getClass().getName() + " must bind the type parameters of AbstractR2dbcConverter");
+        }
+        this.attributeType = types[0];
+        this.columnType = types[1];
     }
 
     /**
-     * Returns the converter responsible for writing to the database (Entity -> Column).
-     * <p>
-     * This converter is intended for Spring Data registration (GenericConverter).
-     * </p>
-     *
-     * @return a GenericConverter instance
+     * Returns the converter from attribute values to column values.
      */
     public GenericConverter getWritingGenericConverter() {
-        return new R2dbcWritingGenericConverter();
+        return new Writing();
     }
 
     /**
-     * Returns the converter responsible for reading from the database (Column -> Entity).
-     * <p>
-     * This converter is intended for direct usage.
-     * </p>
-     *
-     * @return a Converter instance
-     */
-    public Converter<C, A> getReadingConverter() {
-        return new R2dbcReadingConverter();
-    }
-
-    /**
-     * Returns the converter responsible for reading from the database (Column -> Entity).
-     * <p>
-     * This converter is intended for Spring Data registration (GenericConverter).
-     * </p>
-     *
-     * @return a GenericConverter instance
+     * Returns the converter from column values to attribute values, which rejects unknown column values with an
+     * {@link IllegalArgumentException}.
      */
     public GenericConverter getReadingGenericConverter() {
-        return new R2dbcReadingGenericConverter();
+        return new Reading();
     }
 
     @WritingConverter
-    private class R2dbcWritingConverter implements Converter<A, C> {
-        @Override
-        public C convert(@Nullable A source) {
-            if (source == null) return null;
-            return toColumn.apply(source);
-        }
-    }
+    private final class Writing implements GenericConverter {
 
-    @WritingConverter
-    private class R2dbcWritingGenericConverter implements GenericConverter {
         @Override
-        @Nullable
         public Set<ConvertiblePair> getConvertibleTypes() {
-            if (entityType != null && columnType != null) {
-                return Collections.singleton(new ConvertiblePair(entityType, columnType));
-            }
-            return null;
+            return Set.of(new ConvertiblePair(attributeType, columnType));
         }
 
         @Override
-        @Nullable
         @SuppressWarnings("unchecked")
-        public Object convert(@Nullable final Object source,
-                              TypeDescriptor sourceType,
-                              TypeDescriptor targetType) {
-            if (source == null) return null;
-            return toColumn.apply((A) source);
+        public @Nullable Object convert(@Nullable Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
+            return Objects.isNull(source) ? null : toColumn.apply((A) source);
         }
     }
 
     @ReadingConverter
-    private class R2dbcReadingConverter implements Converter<C, A> {
-        @Override
-        public A convert(@Nullable C source) {
-            if (source == null) return null;
-            A attribute = values.get(source);
-            if (attribute == null) {
-                throw new IllegalArgumentException("Unknown value: " + source);
-            }
-            return attribute;
-        }
-    }
+    private final class Reading implements GenericConverter {
 
-    @ReadingConverter
-    private class R2dbcReadingGenericConverter implements GenericConverter {
         @Override
-        @Nullable
         public Set<ConvertiblePair> getConvertibleTypes() {
-            if (entityType != null && columnType != null) {
-                return Collections.singleton(new ConvertiblePair(columnType, entityType));
-            }
-            return null;
+            return Set.of(new ConvertiblePair(columnType, attributeType));
         }
 
         @Override
-        @Nullable
-        @SuppressWarnings("unchecked")
-        public Object convert(@Nullable Object source,
-                              TypeDescriptor sourceType,
-                              TypeDescriptor targetType) {
-            if (source == null) return null;
-            C val = (C) source;
-            A attribute = values.get(val);
-            if (attribute == null) {
-                throw new IllegalArgumentException("Unknown value: " + val);
+        public @Nullable Object convert(@Nullable Object source, TypeDescriptor sourceType, TypeDescriptor targetType) {
+            if (Objects.isNull(source)) {
+                return null;
+            }
+            A attribute = attributes.get(source);
+            if (Objects.isNull(attribute)) {
+                throw new IllegalArgumentException(
+                        "Unknown " + attributeType.getSimpleName() + " column value: " + source);
             }
             return attribute;
         }

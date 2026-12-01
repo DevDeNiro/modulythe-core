@@ -7,7 +7,7 @@ import com.modulythe.framework.domain.common.pagination.SortModel;
 import com.modulythe.framework.domain.exception.BusinessError;
 import com.modulythe.framework.domain.exception.BusinessException;
 import com.modulythe.framework.domain.exception.ErrorCategory;
-import com.modulythe.framework.infrastructure.common.pagination.PageableMapper;
+import com.modulythe.framework.infrastructure.persistence.PageableMapper;
 import com.modulythe.framework.infrastructure.exception.ProblemDetails;
 import com.modulythe.framework.infrastructure.security.AuthenticatedUserAuthentication;
 import com.modulythe.framework.infrastructure.security.ModulytheSecurityProperties;

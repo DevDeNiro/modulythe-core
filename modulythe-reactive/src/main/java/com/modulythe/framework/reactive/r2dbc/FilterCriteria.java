@@ -1,7 +1,7 @@
-package com.modulythe.framework.reactive.pagination;
+package com.modulythe.framework.reactive.r2dbc;
 
 import com.modulythe.framework.domain.common.pagination.Filter;
-import com.modulythe.framework.infrastructure.common.security.SqlSanitizer;
+import com.modulythe.framework.infrastructure.persistence.SqlSanitizer;
 import org.springframework.data.relational.core.query.Criteria;
 
 import java.util.Collection;

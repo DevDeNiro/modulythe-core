@@ -27,6 +27,8 @@ public final class AuthenticatedUserAuthentication extends AbstractAuthenticatio
     private static final long serialVersionUID = 1L;
 
     private final AuthenticatedUser user;
+
+    @SuppressWarnings("serial") // the Jwt or the introspected principal, both serializable
     private final Object credentials;
 
     private AuthenticatedUserAuthentication(AuthenticatedUser user, Object credentials,
