@@ -1,8 +1,10 @@
 package com.modulythe.framework.reactive.rest;
 
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -11,12 +13,17 @@ import reactor.core.publisher.Mono;
 
 import java.util.Objects;
 
+/**
+ * Calls REST APIs with the application's {@link WebClient}, optionally with a bearer token, e.g. to relay the token of
+ * the current request. For machine-to-machine calls, prefer a {@code WebClient} configured with Spring Security's
+ * OAuth2 client support.
+ * <p>
+ * Error responses are logged, with their status, method and URL without query string, then propagated as
+ * {@link WebClientResponseException}.
+ */
 public class ReactiveTechnicalRestClient {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(ReactiveTechnicalRestClient.class);
-
-    private static final String EMPTY_TOKEN = "Token d'authentification vide ou null pour l'appel REST {}";
-    private static final String ERROR_CALLING_REST = "Erreur lors de l'appel REST {}";
 
     private final WebClient webClient;
 
@@ -24,63 +31,42 @@ public class ReactiveTechnicalRestClient {
         this.webClient = webClientBuilder.build();
     }
 
-    public <T> Mono<ResponseEntity<T>> postData(String url, String token, Object bodyRequest, Class<T> responseType) {
-        Objects.requireNonNull(url, "URL cannot be null");
-        Objects.requireNonNull(responseType, "Response type cannot be null");
-
-        return webClient.post()
-                .uri(url)
-                .headers(headers -> headers.addAll(createHttpHeaders(url, token)))
-                .bodyValue(bodyRequest != null ? bodyRequest : "")
-                .retrieve()
-                .toEntity(responseType)
-                .doOnError(WebClientResponseException.class, e -> LOGGER.error(ERROR_CALLING_REST, url, e));
+    public <T> Mono<ResponseEntity<T>> getData(String url, @Nullable String token, Class<T> responseType) {
+        return exchange(HttpMethod.GET, url, token, null, ParameterizedTypeReference.forType(responseType));
     }
 
-    public <T> Mono<ResponseEntity<T>> getData(String url, String token, Class<T> responseType) {
-        Objects.requireNonNull(url, "URL cannot be null");
-        Objects.requireNonNull(responseType, "Response type cannot be null");
-
-        return webClient.get()
-                .uri(url)
-                .headers(headers -> headers.addAll(createHttpHeaders(url, token)))
-                .retrieve()
-                .toEntity(responseType)
-                .doOnError(WebClientResponseException.class, e -> LOGGER.error(ERROR_CALLING_REST, url, e));
+    public <T> Mono<ResponseEntity<T>> postData(String url, @Nullable String token, @Nullable Object body,
+                                                Class<T> responseType) {
+        return exchange(HttpMethod.POST, url, token, body, ParameterizedTypeReference.forType(responseType));
     }
 
-    public <T> Mono<ResponseEntity<T>> putData(String url, String token, Object bodyRequest, Class<T> responseType) {
-        Objects.requireNonNull(url, "URL cannot be null");
-        Objects.requireNonNull(responseType, "Response type cannot be null");
-
-        return webClient.put()
-                .uri(url)
-                .headers(headers -> headers.addAll(createHttpHeaders(url, token)))
-                .bodyValue(bodyRequest != null ? bodyRequest : "")
-                .retrieve()
-                .toEntity(responseType)
-                .doOnError(WebClientResponseException.class, e -> LOGGER.error(ERROR_CALLING_REST, url, e));
+    public <T> Mono<ResponseEntity<T>> putData(String url, @Nullable String token, @Nullable Object body,
+                                               Class<T> responseType) {
+        return exchange(HttpMethod.PUT, url, token, body, ParameterizedTypeReference.forType(responseType));
     }
 
-    public <T> Mono<ResponseEntity<T>> deleteData(String url, String token, Class<T> responseType) {
-        Objects.requireNonNull(url, "URL cannot be null");
-        Objects.requireNonNull(responseType, "Response type cannot be null");
-
-        return webClient.method(HttpMethod.DELETE)
-                .uri(url)
-                .headers(headers -> headers.addAll(createHttpHeaders(url, token)))
-                .retrieve()
-                .toEntity(responseType)
-                .doOnError(WebClientResponseException.class, e -> LOGGER.error(ERROR_CALLING_REST, url, e));
+    public <T> Mono<ResponseEntity<T>> deleteData(String url, @Nullable String token, Class<T> responseType) {
+        return exchange(HttpMethod.DELETE, url, token, null, ParameterizedTypeReference.forType(responseType));
     }
 
-    private HttpHeaders createHttpHeaders(String url, String token) {
-        HttpHeaders headers = new HttpHeaders();
-        if (token == null || token.isEmpty()) {
-            LOGGER.error(EMPTY_TOKEN, url);
-        } else {
-            headers.setBearerAuth(token);
-        }
-        return headers;
+    /**
+     * Sends a request with any method and reads a response of any type, e.g.
+     * {@code new ParameterizedTypeReference<List<OrderDto>>() {}}.
+     *
+     * @param token the bearer token, no {@code Authorization} header when blank or {@code null}
+     * @param body  the request body, none when {@code null}
+     */
+    public <T> Mono<ResponseEntity<T>> exchange(HttpMethod method, String url, @Nullable String token,
+                                                @Nullable Object body, ParameterizedTypeReference<T> responseType) {
+        WebClient.RequestBodySpec request = webClient.method(method).uri(url).headers(headers -> {
+            if (StringUtils.isNotBlank(token)) {
+                headers.setBearerAuth(token);
+            }
+        });
+        WebClient.RequestHeadersSpec<?> spec = Objects.isNull(body) ? request : request.bodyValue(body);
+        return spec.retrieve()
+                .toEntity(responseType)
+                .doOnError(WebClientResponseException.class, e -> LOGGER.warn("REST call failed with status {}: {} {}",
+                        e.getStatusCode().value(), method, StringUtils.substringBefore(url, '?')));
     }
 }

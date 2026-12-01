@@ -15,9 +15,10 @@ Versions `0.x` may break between releases, without deprecation period.
 
 - DDD building blocks: entities, value objects, immutable aggregate roots, domain events, `@DDD` annotations and
   categorized business errors. The domain module only depends on Apache Commons Lang and JSpecify.
-- Pagination and filtering models, mapped to Spring Data.
-- Spring MVC and WebFlux auto-configuration: OAuth2 resource server (JWT or opaque token) and RFC 9457 problem details
-  for business errors.
+- Query schemas: the filters, text searches, sorts and page size a client may request, typed and translated into Spring
+  Data pagination and R2DBC criteria.
+- Spring MVC and WebFlux auto-configuration: stateless OAuth2 resource server (JWT or opaque token) with public paths,
+  roles and scopes, and RFC 9457 problem details for business and security errors.
 - Shared Logback defaults with trace correlation and a structured JSON appender.
 
 ## Technology Stack
@@ -28,7 +29,7 @@ Versions `0.x` may break between releases, without deprecation period.
 ## Modules
 
 - `modulythe-domain`: entities, value objects, aggregate roots, domain events, business errors and pagination models.
-- `modulythe-application`: authenticated user, token claims mapping and pagination factory.
+- `modulythe-application`: authenticated user, token claims mapping and query schemas.
 - `modulythe-infrastructure`: problem details mapping, security properties, Spring Data pagination mapping, `LIKE`
   wildcard escaping and Logback defaults.
 - `modulythe-servlet`: Spring MVC auto-configuration (OAuth2 resource server, problem details).
@@ -72,7 +73,8 @@ Test reports are written to `<module>/target/surefire-reports/` and coverage rep
 
 ## Documentation
 
-Configuration properties are described in [CONFIGURATION.md](docs/CONFIGURATION.md).
+Integration, configuration properties, query schemas and the REST client are described in
+[CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Inspiration
 

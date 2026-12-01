@@ -1,70 +1,71 @@
 package com.modulythe.framework.application.security;
 
-import java.util.Collections;
+import org.apache.commons.lang3.StringUtils;
+import org.jspecify.annotations.Nullable;
+
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
- * Mapper component to convert raw attributes (from JWT or Opaque token) into an {@link AuthenticatedUser}.
+ * Maps the claims of a validated token (JWT or introspection result) to an {@link AuthenticatedUser}.
  * <p>
- * Handles extraction of claims like sub, given_name, family_name, email, and roles.
- * </p>
+ * The roles are the union of the role claims. A dot walks into nested objects, e.g. {@code realm_access.roles} for
+ * Keycloak realm roles or {@code resource_access.my-api.roles} for the roles of a Keycloak client.
  */
 public class UserMapper {
 
-    private static final String CLAIM_SUB = "sub";
-    private static final String CLAIM_GIVEN_NAME = "given_name";
-    private static final String CLAIM_FAMILY_NAME = "family_name";
-    private static final String CLAIM_EMAIL = "email";
-    private static final String CLAIM_ROLES = "roles";
-    private static final String CLAIM_REALM_ACCESS = "realm_access";
+    /**
+     * {@code roles}, then Keycloak realm roles.
+     */
+    public static final List<String> DEFAULT_ROLE_CLAIMS = List.of("roles", "realm_access.roles");
+
+    private final List<String> roleClaims;
+
+    public UserMapper() {
+        this(DEFAULT_ROLE_CLAIMS);
+    }
+
+    public UserMapper(List<String> roleClaims) {
+        this.roleClaims = List.copyOf(roleClaims);
+    }
 
     /**
-     * Converts a map of token attributes to an AuthenticatedUser domain object.
-     *
-     * @param attributes The map of claims/attributes from the security token.
-     * @return A populated {@link AuthenticatedUser}.
-     * @throws NullPointerException if attributes map is null.
+     * @throws IllegalArgumentException if the claims have no subject
      */
-    public AuthenticatedUser toAuthenticatedUser(Map<String, Object> attributes) {
-        Objects.requireNonNull(attributes, "attributes cannot be null");
-        return new AuthenticatedUser(
-                getClaimOrDefault(attributes, CLAIM_SUB),
-                getClaimOrDefault(attributes, CLAIM_GIVEN_NAME),
-                getClaimOrDefault(attributes, CLAIM_FAMILY_NAME),
-                getClaimOrDefault(attributes, CLAIM_EMAIL),
-                extractRoles(attributes)
-        );
-    }
-
-    private String getClaimOrDefault(Map<String, Object> attributes, String claim) {
-        Object value = attributes.get(claim);
-        return value instanceof String string ? string : "";
-    }
-
-    private List<String> extractRoles(Map<String, Object> attributes) {
-        // 1. Try "roles" (Standard / Custom)
-        Object roles = attributes.get(CLAIM_ROLES);
-        if (roles instanceof List<?> list) {
-            return list.stream()
-                    .filter(Objects::nonNull)
-                    .map(Object::toString)
-                    .toList();
+    public AuthenticatedUser toAuthenticatedUser(Map<String, Object> claims) {
+        String subject = text(claims, "sub");
+        if (StringUtils.isBlank(subject)) {
+            throw new IllegalArgumentException("The token has no subject");
         }
+        return new AuthenticatedUser(subject, text(claims, "given_name"), text(claims, "family_name"),
+                text(claims, "email"), roles(claims));
+    }
 
-        // 2. Try "realm_access" -> "roles" (Keycloak Standard)
-        Object realmAccess = attributes.get(CLAIM_REALM_ACCESS);
-        if (realmAccess instanceof Map<?, ?> map) {
-            Object realmRoles = map.get(CLAIM_ROLES);
-            if (realmRoles instanceof List<?> list) {
-                return list.stream()
-                        .filter(Objects::nonNull)
-                        .map(Object::toString)
-                        .toList();
+    private List<String> roles(Map<String, Object> claims) {
+        return roleClaims.stream()
+                .map(path -> resolve(claims, path))
+                .<Object>flatMap(value -> value instanceof Collection<?> roles ? roles.stream() : Stream.empty())
+                .filter(Objects::nonNull)
+                .map(Object::toString)
+                .distinct()
+                .toList();
+    }
+
+    private static @Nullable Object resolve(Map<String, Object> claims, String path) {
+        Object value = claims;
+        for (String name : StringUtils.split(path, '.')) {
+            if (!(value instanceof Map<?, ?> object)) {
+                return null;
             }
+            value = object.get(name);
         }
+        return value;
+    }
 
-        return Collections.emptyList();
+    private static String text(Map<String, Object> claims, String claim) {
+        return claims.get(claim) instanceof String value ? value : "";
     }
 }

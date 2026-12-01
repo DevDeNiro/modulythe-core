@@ -11,12 +11,17 @@ import com.modulythe.framework.infrastructure.common.pagination.PageableMapper;
 import com.modulythe.framework.infrastructure.exception.ProblemDetails;
 import com.modulythe.framework.infrastructure.security.AuthenticatedUserAuthentication;
 import com.modulythe.framework.infrastructure.security.ModulytheSecurityProperties;
+import com.modulythe.framework.infrastructure.security.SecurityProblem;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 
@@ -26,6 +31,7 @@ import java.util.Map;
 import static com.modulythe.framework.infrastructure.security.ModulytheSecurityProperties.Mode.JWT;
 import static com.modulythe.framework.infrastructure.security.ModulytheSecurityProperties.Mode.OPAQUE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class InfrastructureTest {
@@ -49,18 +55,29 @@ class InfrastructureTest {
         assertThat(problem.getProperties()).containsEntry("errors", exception.getBusinessErrors());
     }
 
+    private static ModulytheSecurityProperties properties(ModulytheSecurityProperties.Mode mode,
+                                                          @Nullable String clientSecret, List<String> roleClaims) {
+        return new ModulytheSecurityProperties(mode, "https://idp/introspect", "client", clientSecret,
+                List.of("/public/**"), roleClaims);
+    }
+
     @Test
     void jwtModeNeedsNoIntrospectionSettings() {
-        assertThat(new ModulytheSecurityProperties(JWT, null, null, null).mode()).isEqualTo(JWT);
+        assertThat(properties(JWT, null, List.of()).mode()).isEqualTo(JWT);
     }
 
     @Test
     void opaqueModeRequiresEveryIntrospectionSetting() {
-        assertThat(new ModulytheSecurityProperties(OPAQUE, "https://idp/introspect", "client", "secret").mode())
-                .isEqualTo(OPAQUE);
+        assertThat(properties(OPAQUE, "secret", List.of()).mode()).isEqualTo(OPAQUE);
         assertThatIllegalArgumentException()
-                .isThrownBy(() -> new ModulytheSecurityProperties(OPAQUE, "https://idp/introspect", "client", " "))
+                .isThrownBy(() -> properties(OPAQUE, " ", List.of()))
                 .withMessageContaining("introspection-uri");
+    }
+
+    @Test
+    void roleClaimsDefaultToTheUserMapperOnes() {
+        assertThat(properties(JWT, null, List.of()).roleClaims()).isEqualTo(UserMapper.DEFAULT_ROLE_CLAIMS);
+        assertThat(properties(JWT, null, List.of("groups")).roleClaims()).containsExactly("groups");
     }
 
     @Test
@@ -84,16 +101,36 @@ class InfrastructureTest {
     }
 
     @Test
-    void authenticationExposesTheUserAndItsRoles() {
-        Map<String, Object> claims = Map.of("sub", "user-1", "email", "jane@doe.io", "roles", List.of("ADMIN"));
+    void authenticationExposesTheUserItsRolesAndTheTokenScopes() {
+        Map<String, Object> claims = Map.of("sub", "user-1", "email", "jane@doe.io", "roles", List.of("ADMIN"),
+                "scope", "orders:read  orders:write", "scp", List.of("orders:read"));
 
         Authentication authentication = AuthenticatedUserAuthentication.of(new UserMapper(), claims, "token");
 
-        assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(AuthenticatedUser.class, user -> {
-            assertThat(user.uuid()).isEqualTo("user-1");
-            assertThat(user.email()).isEqualTo("jane@doe.io");
-        });
+        assertThat(authentication.getPrincipal()).isInstanceOfSatisfying(AuthenticatedUser.class,
+                user -> assertThat(user.email()).isEqualTo("jane@doe.io"));
+        assertThat(authentication.getName()).isEqualTo("user-1");
         assertThat(authentication.getCredentials()).isEqualTo("token");
-        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ADMIN");
+        assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
+                .containsExactly("ROLE_ADMIN", "SCOPE_orders:read", "SCOPE_orders:write");
+    }
+
+    @Test
+    void aTokenWithoutSubjectHasBadCredentials() {
+        assertThatExceptionOfType(BadCredentialsException.class)
+                .isThrownBy(() -> AuthenticatedUserAuthentication.of(new UserMapper(), Map.of("scope", "x"), "token"))
+                .withMessageContaining("subject");
+    }
+
+    @Test
+    void securityProblemsAreProblemDetailsAndOnlyTheUnauthorizedOneChallenges() {
+        assertThat(SecurityProblem.UNAUTHORIZED.status().value()).isEqualTo(401);
+        assertThat(SecurityProblem.UNAUTHORIZED.headers().getContentType()).isEqualTo(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(SecurityProblem.UNAUTHORIZED.headers().getFirst(HttpHeaders.WWW_AUTHENTICATE)).isEqualTo("Bearer");
+        assertThat(SecurityProblem.UNAUTHORIZED.body())
+                .isEqualTo("{\"type\":\"about:blank\",\"title\":\"Unauthorized\",\"status\":401,"
+                        + "\"detail\":\"A valid bearer token is required\"}");
+        assertThat(SecurityProblem.FORBIDDEN.headers().containsHeader(HttpHeaders.WWW_AUTHENTICATE)).isFalse();
+        assertThat(SecurityProblem.FORBIDDEN.body()).contains("\"status\":403");
     }
 }
