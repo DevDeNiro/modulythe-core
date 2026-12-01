@@ -31,19 +31,20 @@ jobs:
                     gpg-private-key: ${{ secrets.GPG_PRIVATE_KEY }}
                     gpg-passphrase: GPG_PASSPHRASE
 
-            -   name: Verify tag matches pom version
+            -   name: Check that the tag matches the pom version
+                id: version
                 if: github.event_name == 'push'
                 run: |
-                    POM_VERSION=$(./mvnw -q -Dexec.executable=echo -Dexec.args='${project.version}' --non-recursive exec:exec)
+                    POM_VERSION=$(./mvnw -q help:evaluate -Dexpression=project.version -DforceStdout)
                     TAG_VERSION="${GITHUB_REF_NAME#v}"
-                    echo "pom=$POM_VERSION tag=$TAG_VERSION"
                     if [ "$POM_VERSION" != "$TAG_VERSION" ]; then
                         echo "::error::pom.xml version ($POM_VERSION) does not match tag ($TAG_VERSION)"
                         exit 1
                     fi
+                    echo "value=$TAG_VERSION" >> "$GITHUB_OUTPUT"
 
-            -   name: Build, sign and deploy to Maven Central
-                run: ./mvnw -B -ntp -P release clean deploy -DskipTests
+            -   name: Test, sign and deploy to Maven Central
+                run: ./mvnw -B -ntp -P release clean deploy
                 env:
                     CENTRAL_USERNAME: ${{ secrets.CENTRAL_USERNAME }}
                     CENTRAL_PASSWORD: ${{ secrets.CENTRAL_PASSWORD }}
@@ -69,12 +70,13 @@ jobs:
                     prerelease: ${{ contains(github.ref_name, '-') }}
                     files: release-assets/*
                     body: |
-                        Maven Central: https://central.sonatype.com/artifact/com.modulythe.framework/modulythe-core/${{ github.ref_name }}
+                        Maven Central: https://central.sonatype.com/namespace/com.modulythe.framework
 
                         ```xml
+                        <!-- modulythe-domain, modulythe-application, modulythe-infrastructure, modulythe-servlet or modulythe-reactive -->
                         <dependency>
                             <groupId>com.modulythe.framework</groupId>
-                            <artifactId>modulythe-core</artifactId>
-                            <version>${{ github.ref_name }}</version>
+                            <artifactId>modulythe-domain</artifactId>
+                            <version>${{ steps.version.outputs.value }}</version>
                         </dependency>
                         ```

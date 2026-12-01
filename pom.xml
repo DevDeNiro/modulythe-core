@@ -5,18 +5,18 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.0.1</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
     <groupId>com.modulythe.framework</groupId>
-    <artifactId>modulythe-core</artifactId>
-    <version>0.0.1</version>
-
-    <name>Modulythe Core Framework</name>
-    <description>A modular, domain-driven Spring Boot framework for building scalable applications</description>
-    <url>https://github.com/DevDeNiro/modulythe-core</url>
+    <artifactId>modulythe-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
     <packaging>pom</packaging>
+
+    <name>Modulythe</name>
+    <description>Building blocks for modular, domain-driven Spring Boot applications</description>
+    <url>https://github.com/DevDeNiro/modulythe-core</url>
 
     <licenses>
         <license>
@@ -39,81 +39,36 @@
     </scm>
 
     <modules>
-        <module>domain-core</module>
-        <module>application-core</module>
-        <module>infrastructure-common</module>
-        <module>infrastructure-servlet</module>
-        <module>infrastructure-reactive</module>
+        <module>modulythe-domain</module>
+        <module>modulythe-application</module>
+        <module>modulythe-infrastructure</module>
+        <module>modulythe-servlet</module>
+        <module>modulythe-reactive</module>
     </modules>
 
     <properties>
-        <project.version>0.0.1-SNAPSHOT</project.version>
         <java.version>25</java.version>
-        <maven.compiler.source>25</maven.compiler.source>
-        <maven.compiler.target>25</maven.compiler.target>
-        <maven-compiler-plugin.version>3.13.0</maven-compiler-plugin.version>
-        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-cloud.version>2025.1.0</spring-cloud.version>
-        <!--  Domain Module -->
-        <commons-lang3.version>3.19.0</commons-lang3.version>
-        <hybernate.version>8.0.2.Final</hybernate.version>
-        <jarkarta-el.version>4.0.2</jarkarta-el.version>
-        <jarkarta-el-api.version>6.0.1</jarkarta-el-api.version>
-        <junit-platform.version>6.0.1</junit-platform.version>
-        <!--  Application Module -->
-        <maven-surefire-plugin.version>3.5.2</maven-surefire-plugin.version>
-        <datafaker.version>2.4.3</datafaker.version>
-        <!--  Exposition Module -->
-        <mapstruct-processor.version>1.6.3</mapstruct-processor.version>
-        <spring-boot-starter-actuator.version>4.0.1</spring-boot-starter-actuator.version>
-        <!--  Infrastructure Module -->
-        <spring-boot-starter.version>4.0.1</spring-boot-starter.version>
-        <mapstruct.version>1.6.3</mapstruct.version>
-        <jackson-databind.version>2.22.3</jackson-databind.version>
-        <jakarta-persistence.version>3.2.0</jakarta-persistence.version>
-        <springdoc-webmvc.version>3.0.1</springdoc-webmvc.version>
-        <!-- Logging: structured (JSON) encoder for prod/aggregator profiles.
-             Spring Boot's BOM does NOT manage this artifact, so we pin a version. -->
-        <logstash-logback-encoder.version>8.0</logstash-logback-encoder.version>
-        <!-- Maven Central Publishing -->
-        <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
-        <maven-javadoc-plugin.version>3.11.2</maven-javadoc-plugin.version>
+        <!-- Minimum line coverage enforced by JaCoCo. Modules raise it once their tests are in place. -->
+        <jacoco.line.minimum>0.00</jacoco.line.minimum>
+        <!-- Versions not managed by the Spring Boot BOM. Everything else comes from it. -->
+        <jacoco-maven-plugin.version>0.8.14</jacoco-maven-plugin.version>
         <maven-gpg-plugin.version>3.2.7</maven-gpg-plugin.version>
+        <central-publishing-maven-plugin.version>0.10.0</central-publishing-maven-plugin.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-configuration-processor</artifactId>
-            <optional>true</optional>
-        </dependency>
-
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
-            <version>${spring-boot-starter.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <dependencyManagement>
-        <dependencies>
-            <dependency>
-                <groupId>org.springframework.cloud</groupId>
-                <artifactId>spring-cloud-dependencies</artifactId>
-                <version>${spring-cloud.version}</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
-        </dependencies>
-    </dependencyManagement>
 
     <build>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
-                <version>${maven-compiler-plugin.version}</version>
                 <configuration>
                     <annotationProcessorPaths>
                         <path>
@@ -123,7 +78,65 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
-
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-enforcer-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>enforce</id>
+                        <goals>
+                            <goal>enforce</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <requireJavaVersion>
+                                    <version>[25,)</version>
+                                </requireJavaVersion>
+                                <dependencyConvergence/>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco-maven-plugin.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>report</id>
+                        <goals>
+                            <goal>report</goal>
+                        </goals>
+                    </execution>
+                    <execution>
+                        <id>check</id>
+                        <goals>
+                            <goal>check</goal>
+                        </goals>
+                        <configuration>
+                            <rules>
+                                <rule>
+                                    <element>BUNDLE</element>
+                                    <limits>
+                                        <limit>
+                                            <counter>LINE</counter>
+                                            <value>COVEREDRATIO</value>
+                                            <minimum>${jacoco.line.minimum}</minimum>
+                                        </limit>
+                                    </limits>
+                                </rule>
+                            </rules>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-source-plugin</artifactId>
@@ -131,23 +144,8 @@
                     <execution>
                         <id>attach-sources</id>
                         <goals>
-                            <goal>jar</goal>
+                            <goal>jar-no-fork</goal>
                         </goals>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>repackage</id>
-                        <goals>
-                            <goal>repackage</goal>
-                        </goals>
-                        <configuration>
-                            <skip>true</skip>
-                        </configuration>
                     </execution>
                 </executions>
             </plugin>
@@ -159,11 +157,9 @@
             <id>release</id>
             <build>
                 <plugins>
-                    <!-- Javadoc JAR -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>${maven-javadoc-plugin.version}</version>
                         <executions>
                             <execution>
                                 <id>attach-javadocs</id>
@@ -176,7 +172,6 @@
                             <doclint>none</doclint>
                         </configuration>
                     </plugin>
-                    <!-- GPG Signing -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
@@ -197,7 +192,6 @@
                             </gpgArguments>
                         </configuration>
                     </plugin>
-                    <!-- Central Publishing -->
                     <plugin>
                         <groupId>org.sonatype.central</groupId>
                         <artifactId>central-publishing-maven-plugin</artifactId>

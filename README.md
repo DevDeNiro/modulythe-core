@@ -1,113 +1,81 @@
-<h1><img src="documentation/image/img_1.png" alt="Modulythe logo" width="75" style="vertical-align: middle"> modulythe-core</h1>   
+<h1><img src="docs/image/img_1.png" alt="Modulythe logo" width="75" style="vertical-align: middle"> modulythe-core</h1>
 
 *(`mod-u-lith`)*
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen)](https://github.com/DevDeNiro/modulythe-core)
-[![License](https://img.shields.io/badge/license-apache2-blue)](https://github.com/DevDeNiro/modulythe-core/blob/main/LICENSE)
-[![Version](https://img.shields.io/badge/version-0.0.1--SNAPSHOT-informational)](https://github.com/DevDeNiro/modulythe-core)
+[![CI](https://github.com/DevDeNiro/modulythe-core/actions/workflows/ci.yml/badge.svg)](https://github.com/DevDeNiro/modulythe-core/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-apache2-blue)](LICENSE)
 
-> A collection of code abstractions for building modular, domain-driven applications on the JVM.
+> Building blocks for modular, domain-driven Spring Boot applications on the JVM.
 
 ### 🚧 WORK IN PROGRESS 🚧
 
-This project provides a solid foundation developed from experience across various Spring Boot projects.
-It aims to provide a solid foundation for building modular, domain-driven applications on the JVM.
+Versions `0.x` may break between releases, without deprecation period.
 
 ## Key Features
 
-- Provides multiple abstractions for the domain layer, inspired by Domain-Driven Design
-  (DDD) [ddd.img](documentation/schemas/domain-model.puml) principles.
-- Offers utility objects for common tasks like filtering and pagination.
-- Includes default configurations for testing environments.
-
-## Inspiration
-
-This project is inspired by the work of Chris Richardson and incorporates some abstraction ideas
-from [eventuate-tram-core](https://github.com/eventuate-tram/eventuate-tram-core).
+- DDD building blocks: entities, value objects, immutable aggregate roots, domain events, `@DDD` annotations and
+  categorized business errors. The domain module only depends on Apache Commons Lang and JSpecify.
+- Pagination and filtering models, mapped to Spring Data.
+- Spring MVC and WebFlux integration: OAuth2 resource server (JWT or opaque token) and global exception handling.
+- Shared Logback defaults with trace correlation and a structured JSON appender.
 
 ## Technology Stack
 
-Modulythe is built with Spring Boot and is designed to be reusable in any JVM-based project (including Kotlin, Ktor),
-though it is primarily tailored for Spring Boot environments.
-
-The main technologies and libraries used are:
-
 - Java 25
-- Spring Boot
-- JPA
-- Kafka
-- Resilience4j
-- Cucumber
+- Spring Boot 4, Spring Security 7, Spring Data
 
-## Getting Started
+## Modules
 
-### Prerequisites
+- `modulythe-domain`: entities, value objects, aggregate roots, domain events, business errors and pagination models.
+- `modulythe-application`: authenticated user, token claims mapping and pagination factory.
+- `modulythe-infrastructure`: Spring Data pagination mapping, `LIKE` wildcard escaping, error response and Logback
+  defaults.
+- `modulythe-servlet`: Spring MVC security (OAuth2 resource server) and exception handling.
+- `modulythe-reactive`: WebFlux security (OAuth2 resource server), exception handling, R2DBC filter criteria and REST
+  client.
 
-- **Java**: JDK 25 or higher
-- **Maven**: 3.9+ (or use the included Maven Wrapper)
-- **Git**
+## Usage
 
-### Building the Project
+All modules share the same version:
 
-Use the included Maven wrapper (`./mvnw` on Linux/macOS or `.\mvnw.cmd` on Windows) to build the framework:
-
-```bash
-# Build and install all modules into your local Maven repository (.m2)
-./mvnw clean install
-
-# Windows (PowerShell / Command Prompt)
-.\mvnw.cmd clean install
+```xml
+<dependency>
+    <groupId>com.modulythe.framework</groupId>
+    <artifactId>modulythe-domain</artifactId>
+    <version>${modulythe.version}</version>
+</dependency>
 ```
 
-To compile and package without running tests:
+## Building
+
+Prerequisites: JDK 25 or higher. The Maven Wrapper is included.
 
 ```bash
-./mvnw clean package -DskipTests
+# Build, run the tests and check the coverage of every module
+./mvnw verify
+
+# Install the modules into the local Maven repository (~/.m2)
+./mvnw install
+
+# Build a single module and the modules it depends on
+./mvnw verify -pl modulythe-domain -am
+
+# Run a single test class or method
+./mvnw test -pl modulythe-domain -Dtest=UniqueIdTest
+./mvnw test -pl modulythe-domain -Dtest=UniqueIdTest#rebuildsFromItsCanonicalForm
 ```
 
-To build a specific module and its required dependencies:
+Test reports are written to `<module>/target/surefire-reports/` and coverage reports to
+`<module>/target/site/jacoco/index.html`.
 
-```bash
-./mvnw clean install -pl domain-core -am
-```
+## Documentation
 
-### Running Tests
+Configuration properties are described in [CONFIGURATION.md](docs/CONFIGURATION.md).
 
-Execute tests across all modules or target individual modules and test suites:
+## Inspiration
 
-```bash
-# Run all unit tests across all modules
-./mvnw test
-
-# Windows (PowerShell / Command Prompt)
-.\mvnw.cmd test
-
-# Run tests for a specific module
-./mvnw test -pl domain-core
-./mvnw test -pl infrastructure-common
-./mvnw test -pl infrastructure-servlet
-./mvnw test -pl infrastructure-reactive
-
-# Run a specific test class
-./mvnw test -Dtest=UrlValidatorTest
-
-# Run a specific test method
-./mvnw test -Dtest=UrlValidatorTest#testMethodName
-```
-
-Test reports are generated by the Maven Surefire Plugin and can be found under `<module>/target/surefire-reports/`.
-
-### Modules Overview
-
-- `domain-core`: Core Domain-Driven Design (DDD) building blocks, entities, value objects, aggregate roots, domain events, and common result wrappers.
-- `application-core`: Application-level abstractions, security tokens/JWT assertions, and cross-cutting application services.
-- `infrastructure-common`: Shared infrastructure utilities (SQL sanitization, URL validation, structured Logback logging).
-- `infrastructure-servlet`: Spring MVC / Servlet stack integrations (Spring Security resource server, JPA converters, OpenAPI UI).
-- `infrastructure-reactive`: Spring WebFlux / Reactive stack integrations (Spring Security reactive resource server, R2DBC support, reactive REST client).
-
-### Documentation
-
-For configuration details and available properties, refer to [CONFIGURATION.md](documentation/CONFIGURATION.md).
+This project is inspired by the work of Chris Richardson, in particular
+[eventuate-tram-core](https://github.com/eventuate-tram/eventuate-tram-core).
 
 ## Contributing
 
