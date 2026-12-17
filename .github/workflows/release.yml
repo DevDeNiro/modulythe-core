@@ -80,3 +80,29 @@ jobs:
                             <version>${{ steps.version.outputs.value }}</version>
                         </dependency>
                         ```
+
+    publish-github-packages:
+        if: github.event_name == 'push'
+        needs: publish
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+
+        steps:
+            -   uses: actions/checkout@v4
+
+            -   name: Set up JDK 25 and GitHub Packages credentials
+                uses: actions/setup-java@v4
+                with:
+                    java-version: '25'
+                    distribution: 'temurin'
+                    cache: 'maven'
+                    server-id: github
+
+            -   name: Publish Maven packages to GitHub Packages
+                run: |
+                    ./mvnw -B -ntp deploy \
+                        "-DaltDeploymentRepository=github::https://maven.pkg.github.com/${GITHUB_REPOSITORY,,}"
+                env:
+                    GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
