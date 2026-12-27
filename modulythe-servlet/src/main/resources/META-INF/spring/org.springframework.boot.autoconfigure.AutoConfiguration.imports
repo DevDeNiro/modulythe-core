@@ -1,0 +1,2 @@
+com.modulythe.framework.servlet.autoconfigure.ServletErrorHandlingAutoConfiguration
+com.modulythe.framework.servlet.autoconfigure.ServletSecurityAutoConfiguration

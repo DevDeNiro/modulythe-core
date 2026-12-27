@@ -1,0 +1,3 @@
+com.modulythe.framework.reactive.autoconfigure.ReactiveErrorHandlingAutoConfiguration
+com.modulythe.framework.reactive.autoconfigure.ReactiveSecurityAutoConfiguration
+com.modulythe.framework.reactive.autoconfigure.ReactiveRestClientAutoConfiguration

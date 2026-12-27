@@ -19,6 +19,7 @@ public abstract class BaseValueObject {
     protected abstract List<? extends @Nullable Object> attributesToIncludeInEqualityCheck();
 
     @Override
+    @SuppressWarnings("EqualsGetClass") // value objects of different concrete classes are never equal
     public final boolean equals(@Nullable Object other) {
         if (this == other) {
             return true;

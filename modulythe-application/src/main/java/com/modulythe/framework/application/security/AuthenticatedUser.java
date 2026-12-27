@@ -5,30 +5,22 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Represents an authenticated user in the system.
- * <p>
- * This record holds standard identity information and roles extracted from
- * the authentication token (JWT or Opaque).
- * </p>
+ * The user authenticated by a bearer token (JWT or opaque).
  *
- * @param uuid      The unique identifier of the user (subject).
- * @param firstName The user's first name.
- * @param lastName  The user's last name.
- * @param email     The user's email address.
- * @param roles     The list of roles or authorities assigned to the user.
+ * @param uuid      the token subject
+ * @param firstName the given name, empty when the token has none
+ * @param lastName  the family name, empty when the token has none
+ * @param email     the email, empty when the token has none
+ * @param roles     the roles granted by the token
  */
-public record AuthenticatedUser(
-        String uuid,
-        String firstName,
-        String lastName,
-        String email,
-        List<String> roles
-) implements Serializable {
+public record AuthenticatedUser(String uuid, String firstName, String lastName, String email, List<String> roles)
+        implements Serializable {
+
     public AuthenticatedUser {
-        Objects.requireNonNull(uuid, "uuid cannot be null");
-        Objects.requireNonNull(firstName, "firstName cannot be null");
-        Objects.requireNonNull(lastName, "lastName cannot be null");
-        Objects.requireNonNull(email, "email cannot be null");
-        Objects.requireNonNull(roles, "roles cannot be null");
+        Objects.requireNonNull(uuid, "uuid must not be null");
+        Objects.requireNonNull(firstName, "firstName must not be null");
+        Objects.requireNonNull(lastName, "lastName must not be null");
+        Objects.requireNonNull(email, "email must not be null");
+        roles = List.copyOf(roles);
     }
 }
