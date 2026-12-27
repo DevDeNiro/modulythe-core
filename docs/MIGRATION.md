@@ -19,6 +19,13 @@ Requirements: Java 25, Spring Boot 4.2 (Spring Framework 7, Spring Security 7). 
 The servlet and reactive modules no longer impose starters, Spring Cloud nor Hibernate Validator: declare the starters
 the application uses (see [Getting started](CONFIGURATION.md#getting-started)).
 
+`modulythe-application` no longer brings Spring, and `modulythe-domain` no longer brings Hibernate Validator. Declare
+what each module uses, e.g. `spring-context` (`@Service`, `@Component`), `spring-tx` (`@Transactional`),
+`spring-security-core` (`@PreAuthorize`), `slf4j-api`, or `spring-boot-starter-validation` (Bean Validation).
+
+Libraries tied to a Spring Boot generation follow it: Spring Cloud 2026.0 for Spring Boot 4.2,
+`resilience4j-spring-boot4` instead of `resilience4j-spring-boot3`.
+
 ## 2. Configuration
 
 - Remove `scanBasePackages`, `@ComponentScan` or `@Import` of `com.modulythe.framework` packages: the framework is
@@ -46,7 +53,8 @@ the application uses (see [Getting started](CONFIGURATION.md#getting-started)).
 - Dates are `Instant`s instead of `LocalDateTime`s (`getLastModified()`, `getOccurredOn()`). `DomainClock.now()` gives
   the current time; tests fix it with `DomainClock.use(clock)` and `DomainClock.reset()`.
 - `UniqueId` is backed by a `UUID`: `of(String)` requires a canonical UUID and throws a `VALIDATION` `BusinessException`
-  (`UNIQUE_ID_EMPTY`, `UNIQUE_ID_INVALID_FORMAT`) instead of `InvalidUniqueIdFormatException`. `of(UUID)` and
+  (`UNIQUE_ID_EMPTY`, `UNIQUE_ID_INVALID_FORMAT`) instead of `InvalidUniqueIdFormatException`. Its message is in
+  English: when ids come from URLs, map these codes to the not-found handling of the application. `of(UUID)` and
   `getUuid()` are new; the copy constructor and `@ValidUniqueId` are gone.
 - `new BusinessException(message, code)` becomes `BusinessException.of(code, message)`: **the arguments are swapped**.
   `BusinessException.of(category, code, message)` sets the category, which gives the HTTP status. The nested
@@ -79,7 +87,8 @@ The `Filter*` classes (`FilterString`, `FilterDate`, `FilterNumber`, `FilterBool
   `SecurityWebFilterChain`): the framework one backs off.
 - Roles get the `ROLE_` prefix and scopes the `SCOPE_` prefix: replace `hasAuthority('ADMIN')` with `hasRole('ADMIN')`.
 - The principal is the `AuthenticatedUser` (`@AuthenticationPrincipal AuthenticatedUser user`) and the name of the
-  authentication is the token subject. A token without `sub` is rejected.
+  authentication is the token subject. A token without `sub` is rejected: a custom converter calling
+  `UserMapper.toAuthenticatedUser` turns its `IllegalArgumentException` into a `BadCredentialsException` to answer 401.
 - `SecurityProperties` becomes the record `ModulytheSecurityProperties`, with the same `modulythe.security` prefix.
 - The OAuth2 client helpers are gone (`ClientSecurityProperties`, `JwtAssertionService`, `TokenExchangePort`,
   `ReactiveTokenExchangePort`, `TokenResponse`, `SecurityAuditLogger`, `ClientCredentialsInterceptor` and the token
@@ -90,6 +99,8 @@ The `Filter*` classes (`FilterString`, `FilterDate`, `FilterNumber`, `FilterBool
 - `ServletGlobalExceptionHandler` and `ReactiveGlobalExceptionHandler` become `ServletApiExceptionHandler` and
   `ReactiveApiExceptionHandler`, auto-configured. They only translate `BusinessException`s; unexpected exceptions become
   500 responses from Spring Boot, without technical details.
+- These handlers only apply to `@RestController`s: a controller rendering HTML fragments (e.g. for HTMX) is a
+  `@Controller` with `@ResponseBody`, so that its errors keep reaching the error handling of the application.
 - The `ErrorResponse` body (`timestamp`, `status`, `error`, `message`, `path`) becomes a problem detail (`type`, `title`,
   `status`, `detail`, `instance`) whose `errors` list carries the business codes. Clients reading `message` read
   `detail`, and the business code is `errors[0].code`.
