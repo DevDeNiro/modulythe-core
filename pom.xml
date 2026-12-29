@@ -54,7 +54,7 @@
         <jacoco.line.minimum>0.90</jacoco.line.minimum>
         <!-- Versions not managed by the Spring Boot BOM. Everything else comes from it. -->
         <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
-        <error-prone.version>2.53.0</error-prone.version>
+        <error-prone.version>2.54.0</error-prone.version>
         <nullaway.version>0.14.4</nullaway.version>
         <maven-gpg-plugin.version>3.2.8</maven-gpg-plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
